@@ -1,26 +1,34 @@
+// Package httpclient sends requests to the controller and decodes its answers.
 package httpclient
 
 import (
-	"bytes"
+	"context"
 	"crypto/tls"
 	"encoding/json"
-	"fmt"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
+	"strconv"
+	"strings"
 	"time"
+
+	"golang.org/x/net/publicsuffix"
 
 	"github.com/kwitsch/omadaclient/log"
 	"github.com/kwitsch/omadaclient/utils"
-	"golang.org/x/net/publicsuffix"
 )
 
+// timeout limits one request. Without it a controller that stops answering blocks the caller forever.
+const timeout = 30 * time.Second
+
+// HttpClient sends requests to one controller and keeps its cookies.
 type HttpClient struct {
 	http *http.Client
 	url  string
 	l    *log.Log
 }
 
+// NewClient returns a client for the controller at url. With skipVerify it accepts any TLS certificate.
 func NewClient(url string, skipVerify, verbose bool) (*HttpClient, error) {
 	l := log.New("HttpClient", verbose)
 	options := cookiejar.Options{
@@ -33,10 +41,11 @@ func NewClient(url string, skipVerify, verbose bool) (*HttpClient, error) {
 	}
 
 	httpc := http.Client{
-		Jar: cookies,
+		Jar:     cookies,
+		Timeout: timeout,
 		Transport: &http.Transport{
 			TLSClientConfig: &tls.Config{
-				//nolint:gosec // needs to be disabled for local networks
+				//nolint:gosec // opt-in of the caller: controllers usually have a self-signed certificate
 				InsecureSkipVerify: skipVerify,
 			},
 		},
@@ -51,11 +60,13 @@ func NewClient(url string, skipVerify, verbose bool) (*HttpClient, error) {
 	return &result, nil
 }
 
+// Get sends a GET request and returns the body of the response, whatever its status is.
 func (c *HttpClient) Get(path, body string, headers, params map[string]string) (*[]byte, error) {
-	return c.request("GET", path, body, headers, params)
+	return c.request(http.MethodGet, path, body, headers, params)
 }
 
-func (c *HttpClient) GetD(path, body string, headers, params map[string]string, result interface{}) error {
+// GetD sends a GET request and decodes the result into result, a pointer.
+func (c *HttpClient) GetD(path, body string, headers, params map[string]string, result any) error {
 	res, err := c.Get(path, body, headers, params)
 	if err != nil {
 		return err
@@ -64,11 +75,13 @@ func (c *HttpClient) GetD(path, body string, headers, params map[string]string, 
 	return c.decode(*res, &result)
 }
 
+// Post sends a POST request and returns the body of the response, whatever its status is.
 func (c *HttpClient) Post(path, body string, headers, params map[string]string) (*[]byte, error) {
-	return c.request("POST", path, body, headers, params)
+	return c.request(http.MethodPost, path, body, headers, params)
 }
 
-func (c *HttpClient) PostD(path, body string, headers, params map[string]string, result interface{}) error {
+// PostD sends a POST request and decodes the result into result, a pointer.
+func (c *HttpClient) PostD(path, body string, headers, params map[string]string, result any) error {
 	res, err := c.Post(path, body, headers, params)
 	if err != nil {
 		return err
@@ -77,7 +90,7 @@ func (c *HttpClient) PostD(path, body string, headers, params map[string]string,
 	return c.decode(*res, &result)
 }
 
-func (c *HttpClient) decode(data []byte, result interface{}) error {
+func (c *HttpClient) decode(data []byte, result any) error {
 	var aRes ApiResult
 	if err := json.Unmarshal(data, &aRes); err != nil {
 		return err
@@ -92,11 +105,10 @@ func (c *HttpClient) decode(data []byte, result interface{}) error {
 	return aRes.GetResult(&result)
 }
 
-func (c *HttpClient) request(methode, path, body string, headers, params map[string]string) (*[]byte, error) {
-	bodyData := []byte(body)
+func (c *HttpClient) request(method, path, body string, headers, params map[string]string) (*[]byte, error) {
 	url := c.url + path
 
-	request, err := http.NewRequest(methode, url, bytes.NewBuffer(bodyData))
+	request, err := http.NewRequestWithContext(context.Background(), method, url, strings.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
@@ -112,7 +124,7 @@ func (c *HttpClient) request(methode, path, body string, headers, params map[str
 		query.Add(k, v)
 	}
 
-	query.Add("_", fmt.Sprint(time.Now().Unix()))
+	query.Add("_", strconv.FormatInt(time.Now().Unix(), 10))
 
 	request.URL.RawQuery = query.Encode()
 

@@ -1,73 +1,76 @@
+version: "2"
+
+# The standard set (errcheck, govet, ineffassign, staticcheck, unused) plus the
+# linters below. A finding is fixed, not silenced: a nolint comment names its
+# linter and gives a reason (nolintlint).
 linters:
   enable:
+    - asasalint
     - asciicheck
     - bidichk
     - bodyclose
-    - depguard
-    - dogsled
-    - dupl
+    - contextcheck
+    - copyloopvar
     - durationcheck
-    - errcheck
-    - errchkjson
     - errorlint
-    - exhaustive
-    - exportloopref
-    - gocognit
-    - goconst
+    - exptostd
+    - fatcontext
+    - forcetypeassert
+    - gocheckcompilerdirectives
     - gocritic
-    - gocyclo
-    - godox
-    - gofmt
-    - goimports
-    - gomnd
-    - gomodguard
     - gosec
-    - gosimple
-    - govet
-    - grouper
-    - importas
-    - ineffassign
-    - lll
+    - intrange
     - makezero
+    - mirror
     - misspell
+    - modernize
     - nakedret
-    - nestif
     - nilerr
-    - nilnil
-    - nlreturn
+    - nilnesserr
+    - noctx
     - nolintlint
-    - nosprintfhostport
-    - prealloc
+    - perfsprint
     - predeclared
-    - staticcheck
-    - tenv
-    - typecheck
+    - reassign
+    - recvcheck
+    - revive
+    - thelper
+    - tparallel
     - unconvert
     - unparam
-    - unused
     - usestdlibvars
+    - usetesting
+    - wastedassign
     - whitespace
-    - wsl
-  disable:
-    - noctx
-    - contextcheck
-    - scopelint
-    - structcheck
-    - deadcode
-    - varcheck
-    - forbidigo
-    - gochecknoinits
-    - gochecknoglobals
-    - revive
-    - stylecheck
-    - funlen
+  exclusions:
+    rules:
+      # The exported names are the public API and cannot be renamed.
+      - linters:
+          - revive
+        text: "^var-naming: (type|func|method|struct field|don't use an underscore|avoid)"
+      # Tests talk to servers they started themselves.
+      - path: _test\.go
+        linters:
+          - forcetypeassert
+          - gosec
+          - noctx
+  settings:
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+    errcheck:
+      exclude-functions:
+        - fmt.Fprint
+        - fmt.Fprintf
+        - (io.Closer).Close
+        - (net.Conn).Close
+        - (*os.File).Close
 
-  disable-all: false
-  presets:
-    - bugs
-    - unused
-  fast: false
-
-run:
-  skip-dirs:
-    - test
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/kwitsch/omadaclient

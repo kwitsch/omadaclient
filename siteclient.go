@@ -1,13 +1,16 @@
+// Package omadaclient is a client for the web API of a TP-Link Omada controller.
 package omadaclient
 
 import (
-	"fmt"
+	"encoding/json"
+	"strconv"
 
 	"github.com/kwitsch/omadaclient/httpclient"
 	"github.com/kwitsch/omadaclient/log"
 	"github.com/kwitsch/omadaclient/model"
 )
 
+// SiteClient reads the data of one site. It logs in when a method needs it. It is not safe for concurrent use.
 type SiteClient struct {
 	url      string
 	siteName string
@@ -22,24 +25,18 @@ type SiteClient struct {
 
 var empty = map[string]string{}
 
-//nolint:gosec // key refers to key/value pair and contains no security information
+// tokenKey is the name of the header with the session token.
+//
+//nolint:gosec // the name of the header, not a token
 const tokenKey string = "Csrf-Token"
 
-// Creates a new SiteClient
+// NewSiteClient connects to a controller and looks up the site.
 //
-// Parameters:
-//
-//	url : Omada controller address(example: https://192.168.0.2)
-//	siteName : Visible site name(empty string for default site)
-//	username : Username for login(it is advised to create a separate api user)
-//	password : Password for login
-//	skipVerify : Ignore SSL errors(necessary for ip addresses as url or selfsigned certificates)
-//	erbose : Debug logging to console(should only be enabled for debugging scenarios)
-//
-// Return:
-//
-//	SiteClient instance
-//	error
+//   - url: address of the controller, for example https://192.168.0.2
+//   - siteName: name of the site as the web interface shows it; empty for the site with the ID "Default"
+//   - username, password: login, preferably of a separate user for API access
+//   - skipVerify: accept any TLS certificate; needed for an IP address as url or a self-signed certificate
+//   - verbose: print every request and response, including session tokens; only for debugging
 func NewSiteClient(url, siteName, username, password string, skipVerify, verbose bool) (*SiteClient, error) {
 	l := log.New("SiteClient", verbose)
 
@@ -67,36 +64,15 @@ func NewSiteClient(url, siteName, username, password string, skipVerify, verbose
 	}
 
 	if ai.OmadacId == "" {
-		return nil, result.l.E("Couldn't optain Omada ID.")
+		return nil, result.l.E("Couldn't obtain Omada ID.")
 	}
 
 	result.omadaId = ai.OmadacId
 
-	if len(result.siteName) != 0 {
-		cu, err := result.GetUserInfo()
-		if err != nil {
-			return nil, result.l.E(err)
-		}
+	if err := result.findSite(); err != nil {
+		result.Close()
 
-		result.l.V("SiteName:", result.siteName)
-
-		siteAvailable := false
-
-		for _, v := range cu.Privilege.Sites {
-			if v.Name == result.siteName {
-				result.siteId = v.Key
-
-				siteAvailable = true
-
-				result.l.V("SiteId:", result.siteId)
-
-				break
-			}
-		}
-
-		if !siteAvailable {
-			return nil, result.l.E("Site " + result.siteName + " is not available for user " + result.username)
-		}
+		return nil, err
 	}
 
 	if err := result.EndSession(); err != nil {
@@ -106,7 +82,32 @@ func NewSiteClient(url, siteName, username, password string, skipVerify, verbose
 	return &result, nil
 }
 
-// SiteClient finalizer
+// findSite looks up the ID of the site with the configured name.
+func (c *SiteClient) findSite() error {
+	if c.siteName == "" {
+		return nil
+	}
+
+	user, err := c.GetUserInfo()
+	if err != nil {
+		return err
+	}
+
+	c.l.V("SiteName:", c.siteName)
+
+	for _, site := range user.Privilege.Sites {
+		if site.Name == c.siteName {
+			c.siteId = site.Key
+			c.l.V("SiteId:", c.siteId)
+
+			return nil
+		}
+	}
+
+	return c.l.E("Site " + c.siteName + " is not available for user " + c.username)
+}
+
+// Close ends the current session. The client can still be used afterwards: the next request logs in again.
 func (c *SiteClient) Close() {
 	c.l.V("Close")
 
@@ -115,13 +116,7 @@ func (c *SiteClient) Close() {
 	}
 }
 
-// Start a new session
-//
-// # Will be called by api methodes if required
-//
-// Return:
-//
-//	error
+// StartSession logs in unless there is an active session. The other methods call it when they need it.
 func (c *SiteClient) StartSession() error {
 	c.l.V("StartSession")
 
@@ -129,18 +124,18 @@ func (c *SiteClient) StartSession() error {
 		return nil
 	}
 
-	bodyData := `{
-		"username": "` + c.username + `",
-		"password": "` + c.password + `"
-	}`
+	body, err := json.Marshal(map[string]string{"username": c.username, "password": c.password})
+	if err != nil {
+		return c.l.E(err)
+	}
 
 	var result model.Login
-	if err := c.http.PostD(c.getPath("login"), bodyData, c.headers, empty, &result); err != nil {
+	if err := c.http.PostD(c.getPath("login"), string(body), c.headers, empty, &result); err != nil {
 		return c.l.E(err)
 	}
 
 	if result.Token == "" {
-		return c.l.E("Couldn't optain Logintoken.")
+		return c.l.E("Couldn't obtain login token.")
 	}
 
 	c.setToken(result.Token)
@@ -148,13 +143,7 @@ func (c *SiteClient) StartSession() error {
 	return nil
 }
 
-// End current session
-//
-// # Will be called by Close
-//
-// Return:
-//
-//	error
+// EndSession logs out if there is an active session.
 func (c *SiteClient) EndSession() error {
 	c.l.V("EndSession")
 
@@ -171,11 +160,7 @@ func (c *SiteClient) EndSession() error {
 	return nil
 }
 
-// Determines if client has an active session
-//
-// Return:
-//
-//	sesion state
+// HasActiveSession asks the controller whether the current session is still valid.
 func (c *SiteClient) HasActiveSession() bool {
 	if !c.hasToken() {
 		return false
@@ -196,12 +181,7 @@ func (c *SiteClient) HasActiveSession() bool {
 	return result.Login
 }
 
-// Get API information
-//
-// Return:
-//
-//	API information
-//	error
+// GetApiInfo returns the version and the ID of the controller. It needs no login.
 func (c *SiteClient) GetApiInfo() (*model.ApiInfo, error) {
 	c.l.V("ApiInfo")
 
@@ -216,12 +196,7 @@ func (c *SiteClient) GetApiInfo() (*model.ApiInfo, error) {
 	return &result, nil
 }
 
-// Get user information for current session
-//
-// Return:
-//
-//	User information
-//	error
+// GetUserInfo returns the user of the current session.
 func (c *SiteClient) GetUserInfo() (*model.UsersCurrent, error) {
 	c.l.V("GetUserInfo")
 
@@ -239,16 +214,7 @@ func (c *SiteClient) GetUserInfo() (*model.UsersCurrent, error) {
 	return &result, nil
 }
 
-// Get list of devices
-//
-// Parameters:
-//
-//	detailed : get detailed device information
-//
-// Return:
-//
-//	Devices list
-//	error
+// GetDevices returns the devices of the site. With detailed it calls GetDeviceDetails for each of them.
 func (c *SiteClient) GetDevices(detailed bool) (*[]model.Device, error) {
 	c.l.V("Devices")
 
@@ -271,7 +237,7 @@ func (c *SiteClient) GetDevices(detailed bool) (*[]model.Device, error) {
 				}
 			}
 
-			result = append(result, d)
+			result = append(result, devices[i])
 		}
 	}
 
@@ -280,15 +246,8 @@ func (c *SiteClient) GetDevices(detailed bool) (*[]model.Device, error) {
 	return &result, nil
 }
 
-// Get enhanced information for a provided device and enhance the struct by it
-//
-// Parameters:
-//
-//	device : Device to enhance(Type and Mac have to be provided as minimal information)
-//
-// Return:
-//
-//	error
+// GetDeviceDetails adds the details to device, which needs at least Type and Mac.
+// It knows the types switch, gateway and ap; any other type is an error.
 func (c *SiteClient) GetDeviceDetails(device *model.Device) error {
 	c.l.V("GetDeviceDetails")
 
@@ -318,16 +277,7 @@ func (c *SiteClient) GetDeviceDetails(device *model.Device) error {
 	return nil
 }
 
-// Get active clients
-//
-// Parameters:
-//
-//	detailed : get detailed device information
-//
-// Return:
-//
-//	Client list
-//	error
+// GetClients returns the active clients of the site. With detailed it calls GetClientDetails for each of them.
 func (c *SiteClient) GetClients(detailed bool) (*[]model.Client, error) {
 	c.l.V("GetClients")
 
@@ -343,11 +293,16 @@ func (c *SiteClient) GetClients(detailed bool) (*[]model.Client, error) {
 	}
 
 	for uint(len(clients)) < total {
-		params["currentPage"] = fmt.Sprint(page)
+		params["currentPage"] = strconv.FormatUint(uint64(page), 10)
 
 		var hres model.Clients
 		if err := c.http.GetD(c.getSitesPath("clients"), "", c.headers, params, &hres); err != nil {
 			return nil, c.l.E(err)
+		}
+
+		// The list can shrink while its pages are read.
+		if len(hres.Data) == 0 {
+			break
 		}
 
 		clients = append(clients, hres.Data...)
@@ -355,32 +310,20 @@ func (c *SiteClient) GetClients(detailed bool) (*[]model.Client, error) {
 		total = hres.TotalRows
 	}
 
-	result := []model.Client{}
-
-	for i, d := range clients {
-		if detailed {
+	if detailed {
+		for i := range clients {
 			if err := c.GetClientDetails(&clients[i]); err != nil {
 				return nil, c.l.E(err)
 			}
 		}
-
-		result = append(result, d)
 	}
 
-	c.l.Return(result)
+	c.l.Return(clients)
 
-	return &result, nil
+	return &clients, nil
 }
 
-// Get enhanced information for a provided cliend and enhance the struct by it
-//
-// Parameters:
-//
-//	client : Client to enhance(Type and Mac have to be provided as minimal information)
-//
-// Return:
-//
-//	error
+// GetClientDetails adds the details to client, which needs at least Mac.
 func (c *SiteClient) GetClientDetails(client *model.Client) error {
 	c.l.V("GetClientDetails")
 
@@ -397,12 +340,7 @@ func (c *SiteClient) GetClientDetails(client *model.Client) error {
 	return nil
 }
 
-// Get networks
-//
-// Return:
-//
-//	Network list
-//	error
+// GetNetworks returns the LAN networks of the site.
 func (c *SiteClient) GetNetworks() (*[]model.Network, error) {
 	c.l.V("GetNetworks")
 
@@ -418,11 +356,16 @@ func (c *SiteClient) GetNetworks() (*[]model.Network, error) {
 	}
 
 	for uint(len(networks)) < total {
-		params["currentPage"] = fmt.Sprint(page)
+		params["currentPage"] = strconv.FormatUint(uint64(page), 10)
 
 		var hres model.Networks
 		if err := c.http.GetD(c.getSitesPath("setting/lan/networks"), "", c.headers, params, &hres); err != nil {
 			return nil, c.l.E(err)
+		}
+
+		// The list can shrink while its pages are read.
+		if len(hres.Data) == 0 {
+			break
 		}
 
 		networks = append(networks, hres.Data...)

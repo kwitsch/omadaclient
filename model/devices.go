@@ -1,15 +1,18 @@
 package model
 
+// DeviceSnmpSeting has the SNMP settings of a device.
 type DeviceSnmpSeting struct {
 	Location string `json:"location"`
 	Contact  string `json:"contact"`
 }
 
+// DeviceIptvSetting has the IPTV settings of a gateway.
 type DeviceIptvSetting struct {
 	IgmpEnable  bool   `json:"igmpEnable"`
 	IgmpVersion string `json:"igmpVersion"`
 }
 
+// DevicePortStatWanPortIpv6Config is the IPv6 configuration of a WAN port.
 type DevicePortStatWanPortIpv6Config struct {
 	Enable        uint64 `json:"enable"`
 	Addr          string `json:"addr"`
@@ -19,6 +22,7 @@ type DevicePortStatWanPortIpv6Config struct {
 	InternetState uint64 `json:"internetState"`
 }
 
+// DevicePortStatWanPortIpv4Config is the IPv4 configuration of a WAN port.
 type DevicePortStatWanPortIpv4Config struct {
 	IP       string `json:"ip"`
 	Gateway  string `json:"gateway"`
@@ -29,6 +33,7 @@ type DevicePortStatWanPortIpv4Config struct {
 	SndDNS2  string `json:"sndDns2"`
 }
 
+// DevicePortStat has the state and the counters of a port.
 type DevicePortStat struct {
 	Port              uint64                          `json:"port"`
 	Name              string                          `json:"name"`
@@ -49,14 +54,16 @@ type DevicePortStat struct {
 	Duplex            uint64                          `json:"duplex,omitempty"`
 	Proto             string                          `json:"proto,omitempty"`
 	WanIpv6Comptent   uint64                          `json:"wanIpv6Comptent,omitempty"`
-	WanPortIpv6Config DevicePortStatWanPortIpv6Config `json:"wanPortIpv6Config,omitempty"`
-	WanPortIpv4Config DevicePortStatWanPortIpv4Config `json:"wanPortIpv4Config,omitempty"`
+	WanPortIpv6Config DevicePortStatWanPortIpv6Config `json:"wanPortIpv6Config"`
+	WanPortIpv4Config DevicePortStatWanPortIpv4Config `json:"wanPortIpv4Config"`
 }
 
+// DeviceLanClientStatLanPortIpv6Config is the IPv6 address of a gateway in a LAN.
 type DeviceLanClientStatLanPortIpv6Config struct {
 	Addr string `json:"addr"`
 }
 
+// DeviceLanClientStat has the address and the counters of a gateway in a LAN.
 type DeviceLanClientStat struct {
 	LanName           string                               `json:"lanName"`
 	Vlan              uint64                               `json:"vlan"`
@@ -67,6 +74,7 @@ type DeviceLanClientStat struct {
 	LanPortIpv6Config DeviceLanClientStatLanPortIpv6Config `json:"lanPortIpv6Config"`
 }
 
+// Device is a gateway, a switch or an access point.
 type Device struct {
 	Type            string                `json:"type"`
 	Mac             string                `json:"mac"`

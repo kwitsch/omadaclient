@@ -1,5 +1,6 @@
 package model
 
+// ClientsClientStat counts the clients by connection and kind.
 type ClientsClientStat struct {
 	Total       uint `json:"total"`
 	Wireless    uint `json:"wireless"`
@@ -17,18 +18,21 @@ type ClientsClientStat struct {
 	Num5G2Guest uint `json:"num5g2Guest"`
 }
 
+// Clients is one page of the client list.
 type Clients struct {
 	Paged
 	Data       []Client          `json:"data"`
 	ClientStat ClientsClientStat `json:"clientStat"`
 }
 
+// ClientIPSetting is the fixed address of a client.
 type ClientIPSetting struct {
 	UseFixedAddr bool   `json:"useFixedAddr"`
 	NetID        string `json:"netId"`
 	IP           string `json:"ip"`
 }
 
+// ClientRateLimit limits the bandwidth of a client.
 type ClientRateLimit struct {
 	RateLimitID string `json:"rateLimitId"`
 	Enable      bool   `json:"enable"`
@@ -40,6 +44,7 @@ type ClientRateLimit struct {
 	DownLimit   uint   `json:"downLimit"`
 }
 
+// Client is a device that is connected to the network.
 type Client struct {
 	Mac            string          `json:"mac"`
 	Name           string          `json:"name"`

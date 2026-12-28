@@ -1,5 +1,7 @@
+// Package model has the types of the controller API.
 package model
 
+// ApiInfo describes the controller.
 type ApiInfo struct {
 	ControllerVer string `json:"controllerVer"`
 	ApiVer        string `json:"apiVer"`

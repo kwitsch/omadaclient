@@ -1,3 +1,4 @@
+// Package log writes the messages of the client to the standard output.
 package log
 
 import (
@@ -6,11 +7,13 @@ import (
 	"github.com/kwitsch/omadaclient/utils"
 )
 
+// Log prints messages with a prefix.
 type Log struct {
 	prefix  *string
 	verbose *bool
 }
 
+// New returns a Log. V, Return and ReturnSuccess print only if verbose is set.
 func New(prefix string, verbose bool) *Log {
 	result := &Log{
 		prefix:  &prefix,
@@ -20,17 +23,20 @@ func New(prefix string, verbose bool) *Log {
 	return result
 }
 
-func (l *Log) M(params ...interface{}) {
+// M prints a message.
+func (l *Log) M(params ...any) {
 	fmt.Println(*l.prefix, utils.ToString(params...))
 }
 
-func (l *Log) V(params ...interface{}) {
+// V prints a message in verbose mode.
+func (l *Log) V(params ...any) {
 	if *l.verbose {
 		l.M(params...)
 	}
 }
 
-func (l *Log) E(param interface{}) error {
+// E prints an error and returns it. A param that is not an error is turned into one.
+func (l *Log) E(param any) error {
 	var err error
 
 	if e, ok := param.(error); ok {
@@ -44,12 +50,14 @@ func (l *Log) E(param interface{}) error {
 	return err
 }
 
-func (l *Log) Return(params ...interface{}) {
+// Return prints the result of a call in verbose mode.
+func (l *Log) Return(params ...any) {
 	if *l.verbose {
 		l.M("Returns:", utils.ToString(params...))
 	}
 }
 
+// ReturnSuccess prints in verbose mode that a call without a result succeeded.
 func (l *Log) ReturnSuccess() {
 	l.Return("Success")
 }

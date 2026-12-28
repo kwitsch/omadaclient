@@ -1,15 +1,18 @@
 package model
 
+// Networks is one page of the network list.
 type Networks struct {
 	Paged
 	Data []Network `json:"data"`
 }
 
+// NetworkDhcpGuard has the settings of DHCP guard.
 type NetworkDhcpGuard struct {
 	Enable   bool   `json:"enable"`
 	DhcpSvr1 string `json:"dhcpSvr1"`
 }
 
+// NetworkDhcpSettings has the settings of the DHCP server.
 type NetworkDhcpSettings struct {
 	Enable       bool   `json:"enable"`
 	IpaddrStart  string `json:"ipaddrStart"`
@@ -23,11 +26,13 @@ type NetworkDhcpSettings struct {
 	Option138    string `json:"option138"`
 }
 
+// NetworkLanNetworkIpv6Config has the IPv6 settings of a network.
 type NetworkLanNetworkIpv6Config struct {
 	Proto  string `json:"proto"`
 	Enable int    `json:"enable"`
 }
 
+// Network is a LAN network of a site.
 type Network struct {
 	ID                   string                      `json:"id"`
 	Site                 string                      `json:"site"`
@@ -43,7 +48,7 @@ type Network struct {
 	RateLimit            bool                        `json:"rateLimit"`
 	AllLan               bool                        `json:"allLan"`
 	Primary              bool                        `json:"primary"`
-	DhcpGuard            NetworkDhcpGuard            `json:"dhcpGuard,omitempty"`
-	DhcpSettings         NetworkDhcpSettings         `json:"dhcpSettings,omitempty"`
-	LanNetworkIpv6Config NetworkLanNetworkIpv6Config `json:"lanNetworkIpv6Config,omitempty"`
+	DhcpGuard            NetworkDhcpGuard            `json:"dhcpGuard"`
+	DhcpSettings         NetworkDhcpSettings         `json:"dhcpSettings"`
+	LanNetworkIpv6Config NetworkLanNetworkIpv6Config `json:"lanNetworkIpv6Config"`
 }
