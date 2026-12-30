@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/kwitsch/omadaclient/httpclient"
@@ -22,6 +23,7 @@ const (
 	// tokenMargin is the time before its expiry at which an access token is replaced.
 	tokenMargin = time.Minute
 
+	codeGeneralError = -1
 	codeTokenExpired = -44112
 	codeTokenInvalid = -44113
 	codeAgileSwitch  = -39742
@@ -220,8 +222,7 @@ func (c *OpenAPIClient) GetDeviceDetails(device *model.Device) error {
 		}
 	case "gateway":
 		if err = c.get(c.getSitePath("gateways/"+mac), nil, nil, &details); err == nil {
-			details.LanClientStats = nil
-			err = c.get(c.getSitePath("gateways/"+mac+"/lan-status"), nil, nil, &details.LanClientStats)
+			details.LanClientStats, err = c.lanStatus(mac)
 		}
 	case "ap":
 		err = c.get(c.getSitePath("aps/"+mac), nil, nil, &details)
@@ -238,6 +239,34 @@ func (c *OpenAPIClient) GetDeviceDetails(device *model.Device) error {
 	c.l.Return(*device)
 
 	return nil
+}
+
+// lanStatus returns the addresses and counters of a gateway in its networks. Some controllers cannot read them
+// from the gateway and always answer with a general error. The addresses are then those of the network
+// configuration, and the counters stay empty.
+func (c *OpenAPIClient) lanStatus(mac string) ([]model.DeviceLanClientStat, error) {
+	var result []model.DeviceLanClientStat
+
+	err := c.get(c.getSitePath("gateways/"+mac+"/lan-status"), nil, nil, &result)
+	if !hasCode(err, codeGeneralError) {
+		return result, err
+	}
+
+	c.l.V("No LAN status, using the network configuration:", err)
+
+	networks, err := c.GetNetworks()
+	if err != nil {
+		return nil, err
+	}
+
+	for _, network := range *networks {
+		// A network without a subnet has no address of the gateway.
+		if ip, _, ok := strings.Cut(network.GatewaySubnet, "/"); ok {
+			result = append(result, model.DeviceLanClientStat{LanName: network.Name, Vlan: network.Vlan, IP: ip})
+		}
+	}
+
+	return result, nil
 }
 
 // GetClients returns the active clients of the site. With detailed it calls GetClientDetails for each of them.

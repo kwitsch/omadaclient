@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -313,6 +314,40 @@ func TestOpenAPIDevices(t *testing.T) {
 
 	if err := client.GetDeviceDetails(&model.Device{Type: "ap", Mac: "EE"}); err == nil {
 		t.Error("no error for a missing device")
+	}
+}
+
+// Controller 6.3 with an ER7206 always answers lan-status with the general error -1.
+func TestOpenAPIGatewayWithoutLanStatus(t *testing.T) {
+	c := newOpenController(t)
+	c.rows["lan-networks"] = []map[string]any{
+		{"name": "LAN", "purpose": 1, "vlan": 1, "gatewaySubnet": "192.0.2.1/25"},
+		{"name": "Guest", "purpose": 1, "vlan": 20, "gatewaySubnet": "192.0.2.129/25"},
+		{"name": "Uplink", "purpose": 0, "vlan": 30}, // the gateway has no address in it
+	}
+	c.details = map[string]any{
+		"gateways/AA":            map[string]any{"cpuUtil": 3},
+		"gateways/AA/lan-status": -1,
+	}
+	client := newOpenClient(t, c, OpenAPICredentials{APIKey: testAPIKey})
+
+	gateway := model.Device{Type: "gateway", Mac: "AA"}
+	if err := client.GetDeviceDetails(&gateway); err != nil {
+		t.Fatal(err)
+	}
+
+	want := []model.DeviceLanClientStat{
+		{LanName: "LAN", Vlan: 1, IP: "192.0.2.1"},
+		{LanName: "Guest", Vlan: 20, IP: "192.0.2.129"},
+	}
+	if gateway.CPUUtil != 3 || !slices.Equal(gateway.LanClientStats, want) {
+		t.Errorf("gateway %+v", gateway)
+	}
+
+	// Any other failure, such as a missing permission, is not hidden.
+	c.details["gateways/AA/lan-status"] = -1005
+	if err := client.GetDeviceDetails(&gateway); err == nil {
+		t.Error("no error")
 	}
 }
 
