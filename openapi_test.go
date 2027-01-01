@@ -49,7 +49,7 @@ func newOpenController(t *testing.T) *openController {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /api/info", func(w http.ResponseWriter, _ *http.Request) {
-		answer(w, map[string]any{"omadacId": "cid", "controllerVer": "6.5.0"})
+		answer(w, map[string]any{"omadacId": "cid", "controllerVer": "6.5.0", "apiVer": 3})
 	})
 	mux.HandleFunc("POST /openapi/authorize/token", func(w http.ResponseWriter, r *http.Request) {
 		var body map[string]string

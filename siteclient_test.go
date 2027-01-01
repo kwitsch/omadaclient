@@ -41,7 +41,7 @@ func newController(t *testing.T) *controller {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /api/info", func(w http.ResponseWriter, _ *http.Request) {
-		answer(w, map[string]any{"omadacId": "cid", "controllerVer": "5.9.31"})
+		answer(w, map[string]any{"omadacId": "cid", "controllerVer": "5.9.31", "apiVer": "3"})
 	})
 	mux.HandleFunc("POST /cid/api/v2/login", func(w http.ResponseWriter, r *http.Request) {
 		var login struct{ Username, Password string }
