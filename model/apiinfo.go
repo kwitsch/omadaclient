@@ -13,7 +13,8 @@ type ApiInfo struct {
 	OmadacId      string `json:"omadacId"`
 }
 
-// UnmarshalJSON accepts apiVer as a string and as a number, which controllers send since version 6.4.
+// UnmarshalJSON accepts apiVer as a string and as a number. Which one a controller sends depends on its software:
+// 6.4.0.57 sends a string, 6.4.0.60 of a Fusion gateway a number.
 func (a *ApiInfo) UnmarshalJSON(data []byte) error {
 	type plain ApiInfo // without this method
 

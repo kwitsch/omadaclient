@@ -7,8 +7,8 @@ import (
 
 func TestApiInfoVersion(t *testing.T) {
 	for name, test := range map[string]struct{ version, want string }{
-		"string until 6.3":   {`,"apiVer":"3"`, "3"},
-		"number since 6.4":   {`,"apiVer":3`, "3"},
+		"string":             {`,"apiVer":"3"`, "3"},
+		"number":             {`,"apiVer":3`, "3"},
 		"number with a dot":  {`,"apiVer":3.10`, "3.10"},
 		"string, not number": {`,"apiVer":"v3"`, "v3"},
 		"empty":              {`,"apiVer":""`, ""},
